@@ -1,6 +1,22 @@
 import { useState, useEffect } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { z } from 'zod';
 import { useSettingsStore } from '../store/useSettingsStore';
+
+const MockSkinSchema = z.object({
+  id: z.number(),
+  name: z.string(),
+  color: z.string()
+});
+const MockSkinsArraySchema = z.array(MockSkinSchema);
+
+const RealProductSchema = z.object({
+  id: z.number(),
+  title: z.string()
+});
+const RealProductsResponseSchema = z.object({
+  products: z.array(RealProductSchema)
+});
 
 interface Skin {
   id: number;
@@ -8,41 +24,74 @@ interface Skin {
   color: string;
 }
 
+const fetchAndValidateSkins = async (search: string, isAll = false): Promise<Skin[]> => {
+  const isMock = import.meta.env.VITE_USE_MOCK === 'true';
+  const useMock = import.meta.env.PROD ? false : isMock;
+
+  const endpoint = useMock 
+    ? `${import.meta.env.VITE_API_URL}/skins?search=${search}`
+    : isAll
+      ? `https://dummyjson.com/products?limit=100`
+      : `https://dummyjson.com/products/search?q=${search}&limit=5`;
+
+  const res = await fetch(endpoint);
+  if (!res.ok) throw new Error('Ошибка сети');
+  
+  const rawData = await res.json();
+
+  if (useMock) {
+    const parsed = MockSkinsArraySchema.safeParse(rawData);
+    if (!parsed.success) {
+      console.warn("API вернул неверный формат данных (мок)");
+      throw new Error('Неверный формат данных');
+    }
+    return parsed.data;
+  } else {
+    const parsed = RealProductsResponseSchema.safeParse(rawData);
+    if (!parsed.success) {
+      console.warn("API вернул неверный формат данных (реальный сервер)");
+      throw new Error('Неверный формат данных');
+    }
+    
+    const colors = ['#4caf50', '#2196f3', '#f44336', '#ff9800', '#9c27b0'];
+    return parsed.data.products.map((p, idx) => ({
+      id: p.id,
+      name: isAll ? p.title : p.title.substring(0, 15) + '...',
+      color: colors[idx % colors.length]
+    }));
+  }
+};
+
 export const SkinSelector = () => {
   const [search, setSearch] = useState('');
-  const { selectedSkinId, setSkin } = useSettingsStore();
+  const { selectedSkinId, selectedSkinColor, setSkin } = useSettingsStore();
 
-    const { data, isLoading, isError, refetch } = useQuery<Skin[]>({
+  const { data: displayedSkins, isLoading, isError, refetch } = useQuery<Skin[]>({
     queryKey: ['skins', search],
-    queryFn: async () => {
-      const endpoint = import.meta.env.VITE_USE_MOCK === 'true' 
-        ? `${import.meta.env.VITE_API_URL}/skins?search=${search}`
-        : `https://dummyjson.com/products/search?q=${search}&limit=5`;
+    queryFn: () => fetchAndValidateSkins(search, false),
+    staleTime: 500,
+    retry: false,
+  });
 
-      const res = await fetch(endpoint);
-      if (!res.ok) throw new Error('Ошибка сети');
-      const data = await res.json();
-
-      if (import.meta.env.VITE_USE_MOCK !== 'true') {
-        const colors = ['#4caf50', '#2196f3', '#f44336', '#ff9800', '#9c27b0'];
-        return data.products.map((p: { id: number; title: string }, idx: number) => ({
-          id: p.id,
-          name: p.title.substring(0, 15) + '...',
-          color: colors[idx % colors.length]
-        }));
-      }
-
-      return data;
-    },
-    staleTime: 500, 
+  const { data: allSkins } = useQuery<Skin[]>({
+    queryKey: ['skins', 'all'],
+    queryFn: () => fetchAndValidateSkins('', true),
+    staleTime: Infinity,
+    retry: false,
   });
 
   useEffect(() => {
-    if (data && selectedSkinId !== null) {
-      const skinExists = data.some((skin) => skin.id === selectedSkinId);
-      if (!skinExists) setSkin(null);
+    if (allSkins && selectedSkinId !== null) {
+      const actualSkin = allSkins.find((s) => s.id === selectedSkinId);
+      if (actualSkin) {
+        if (actualSkin.color !== selectedSkinColor) {
+          setSkin(actualSkin.id, actualSkin.color);
+        }
+      } else {
+        setSkin(null);
+      }
     }
-  }, [data, selectedSkinId, setSkin]);
+  }, [allSkins, selectedSkinId, selectedSkinColor, setSkin]);
 
   return (
     <div className="skin-selector">
@@ -65,11 +114,11 @@ export const SkinSelector = () => {
           </div>
         )}
 
-        {data && data.length === 0 && <p style={{ textAlign: 'center' }}>Ничего не найдено</p>}
+        {displayedSkins && displayedSkins.length === 0 && <p style={{ textAlign: 'center' }}>Ничего не найдено</p>}
 
-        {data && data.length > 0 && (
+        {displayedSkins && displayedSkins.length > 0 && (
           <ul className="skin-list">
-            {data.map((skin) => (
+            {displayedSkins.map((skin) => (
               <li 
                 key={skin.id} 
                 onClick={() => setSkin(skin.id, skin.color)}

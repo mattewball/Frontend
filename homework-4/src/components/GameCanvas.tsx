@@ -50,7 +50,12 @@ export const GameCanvas = ({ game }: { game: GameState }) => {
 
   return (
     <div className="game-wrapper">
-      <canvas ref={canvasRef} id="game" />
+      <canvas 
+        ref={canvasRef} 
+        id="game" 
+        data-snake-x={game.snake[0].x}
+        data-snake-y={game.snake[0].y}
+      />
       <GameOverlay game={game} />
     </div>
   );
