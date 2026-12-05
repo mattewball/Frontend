@@ -12,12 +12,27 @@ export const SkinSelector = () => {
   const [search, setSearch] = useState('');
   const { selectedSkinId, setSkin } = useSettingsStore();
 
-  const { data, isLoading, isError, refetch } = useQuery<Skin[]>({
+    const { data, isLoading, isError, refetch } = useQuery<Skin[]>({
     queryKey: ['skins', search],
     queryFn: async () => {
-      const res = await fetch(`${import.meta.env.VITE_API_URL}/skins?search=${search}`);
+      const endpoint = import.meta.env.VITE_USE_MOCK === 'true' 
+        ? `${import.meta.env.VITE_API_URL}/skins?search=${search}`
+        : `https://dummyjson.com/products/search?q=${search}&limit=5`;
+
+      const res = await fetch(endpoint);
       if (!res.ok) throw new Error('Ошибка сети');
-      return res.json();
+      const data = await res.json();
+
+      if (import.meta.env.VITE_USE_MOCK !== 'true') {
+        const colors = ['#4caf50', '#2196f3', '#f44336', '#ff9800', '#9c27b0'];
+        return data.products.map((p: { id: number; title: string }, idx: number) => ({
+          id: p.id,
+          name: p.title.substring(0, 15) + '...',
+          color: colors[idx % colors.length]
+        }));
+      }
+
+      return data;
     },
     staleTime: 500, 
   });

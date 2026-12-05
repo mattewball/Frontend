@@ -5,7 +5,9 @@ export const handlers = [
     const url = new URL(request.url);
     const search = url.searchParams.get('search') || '';
     
-    const pageParams = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : new URLSearchParams();
+    const pageParams = typeof window !== 'undefined' 
+      ? new URLSearchParams(window.location.search) 
+      : new URLSearchParams();
     
     if (pageParams.has('delay')) {
       await delay(Number(pageParams.get('delay')));
@@ -21,7 +23,10 @@ export const handlers = [
       { id: 3, name: 'Fire Red', color: '#f44336' }
     ];
 
-    const filtered = allSkins.filter(s => s.name.toLowerCase().includes(search.toLowerCase()));
+    const filtered = allSkins.filter(s => 
+      s.name.toLowerCase().includes(search.toLowerCase())
+    );
+    
     return HttpResponse.json(filtered);
   }),
 ];

@@ -8,5 +8,9 @@ export default defineConfig({
     globals: true,
     setupFiles: './src/setupTests.ts',
     exclude: ['**/node_modules/**', '**/dist/**', '**/e2e/**'],
+    env: {
+      VITE_USE_MOCK: 'true',
+      VITE_API_URL: '/api'
+    }
   },
 });
